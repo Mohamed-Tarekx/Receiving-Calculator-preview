@@ -1426,6 +1426,15 @@
 
             <div id="vacuumCountList"></div>
 
+            <div class="form-group" style="margin-top:18px;">
+                <label>🥩 إضافة قطعة كركس</label>
+                <select id="vacuumCarcassSelect" onchange="addVacuumCarcassItem()">
+                    <option value="">-- اختر القطعة لإضافتها --</option>
+                </select>
+            </div>
+
+            <div id="vacuumCarcassList"></div>
+
             <div class="results-section" id="vacuumTotalsSection" style="display: none;">
                 <h3 class="results-title">الإجمالي الكلي للشحنة:</h3>
                 <div class="info-box" style="margin-bottom: 14px; font-size: 0.85rem;">
@@ -1461,6 +1470,7 @@
                     <li>الأصناف المشمولة بخصم "التقاطيع" (2%) فقط: صرة، دوش، سن، وش فخدة، سمانة، رقبة، ضهر، فلتو، روزبيف، كولاطة، موزة، كتف، روستو، عكاوي. باقي الأصناف (كبدة، قلب، كلاوي، كرشة، لحم راس، فشة، مفاريم، ممبار) بدون خصم تقاطيع.</li>
                     <li>التقاطيع = صافي الوزن × 2% (للأصناف المشمولة فقط).</li>
                     <li>الاذن = صافي الوزن - التقاطيع (للأصناف المشمولة)، أو = صافي الوزن مباشرة (للأصناف غير المشمولة بالتقاطيع).</li>
+<li>قطع الكركس (مقدم/فخد): الصافي = الوزن القائم - 0.5 كجم (خصم الشنكل)، إلا لو تم تفعيل "بدون خصم الشنكل" فلا يُخصم شيء، ولا تدخل قطع الكركس في الإجمالي الكلي.</li>
                     <li>الإجماليات الكلية للشحنة = مجموع أصناف اللحم الـ14 المشمولة بخصم التقاطيع فقط (من صرة لحد عكاوي)، وأصناف السقط لا تدخل فيها.</li>
                 </ol>
             </div>
@@ -2437,7 +2447,7 @@
         ];
 
         // أصناف عدد فقط (بدون وزن): من شيت "توزيعة اللحمة" — شيت الأصناف، عمود "أصناف عدد فقط"
-        const VACUUM_COUNT_ITEMS_DB = ['كوارع', 'مواسير', 'مخ', 'لسان', 'طحال', 'فخده كركس', 'مقدم كركس'];
+        const VACUUM_COUNT_ITEMS_DB = ['كوارع', 'مواسير', 'مخ', 'لسان', 'طحال'];
 
         // مفتاح حفظ بيانات اللحمة الفاكيوم على الجهاز (زي docSearchSession_v2 بتاع إذن الصرف)
         const VACUUM_SESSION_KEY = 'vacuumSession_v1';
@@ -2446,6 +2456,11 @@
         let vacuumItemCounter = 0;
         let vacuumCountItems = []; // { id, dbIndex, count }
         let vacuumCountCounter = 0;
+        // قطع الكركس: نوعان فقط (مقدم / فخد)، كل قطعة برقم لوحدها
+        const VACUUM_CARCASS_TYPES = ['مقدم', 'فخد'];
+        const VACUUM_HOOK_DEDUCTION = 0.5; // خصم الشنكل: 500 جم = 0.5 كجم لكل قطعة
+        let vacuumCarcassItems = []; // { id, type, gross, noHook }
+        let vacuumCarcassCounter = 0;
         // أثناء استرجاع الجلسة المحفوظة لا نعيد الحفظ (قبل ما نرجّع القيم للخانات)
         let vacuumRestoring = false;
 
@@ -2683,6 +2698,7 @@
                         <li>الأصناف المشمولة بخصم "التقاطيع" (2%) فقط: صرة، دوش، سن، وش فخدة، سمانة، رقبة، ضهر، فلتو، روزبيف، كولاطة، موزة، كتف، روستو، عكاوي. باقي الأصناف بدون خصم تقاطيع.</li>
                         <li>التقاطيع = صافي الوزن × 2% (للأصناف المشمولة فقط).</li>
                         <li>الاذن = صافي الوزن - التقاطيع (للأصناف المشمولة)، أو = صافي الوزن مباشرة (للأصناف غير المشمولة بالتقاطيع).</li>
+<li>قطع الكركس (مقدم/فخد): الصافي = الوزن القائم - 0.5 كجم (خصم الشنكل)، إلا لو تم تفعيل "بدون خصم الشنكل" فلا يُخصم شيء، ولا تدخل قطع الكركس في الإجمالي الكلي.</li>
                         <li>الإجماليات الكلية للشحنة = مجموع أصناف اللحم الـ14 المشمولة بخصم التقاطيع فقط (من صرة لحد عكاوي)، وأصناف السقط لا تدخل فيها.</li>
                     </ol>
                 `;
@@ -2731,7 +2747,16 @@
                     const inp = document.getElementById(entry.id + '_count');
                     return { dbIndex: entry.dbIndex, count: inp ? inp.value : (entry.count !== undefined && entry.count !== null ? entry.count : '') };
                 });
-                localStorage.setItem(VACUUM_SESSION_KEY, JSON.stringify({ items: items, counts: counts }));
+                const carcass = vacuumCarcassItems.map(entry => {
+                    const gr = document.getElementById(entry.id + '_gross');
+                    const nh = document.getElementById(entry.id + '_noHook');
+                    return {
+                        type: entry.type,
+                        gross: gr ? gr.value : (entry.gross !== undefined && entry.gross !== null ? entry.gross : ''),
+                        noHook: nh ? !!nh.checked : !!entry.noHook
+                    };
+                });
+                localStorage.setItem(VACUUM_SESSION_KEY, JSON.stringify({ items: items, counts: counts, carcass: carcass }));
             } catch (err) {
                 console.error('تعذر حفظ بيانات اللحمة الفاكيوم', err);
             }
@@ -2742,7 +2767,7 @@
                 const raw = localStorage.getItem(VACUUM_SESSION_KEY);
                 if (!raw) return false;
                 const p = JSON.parse(raw);
-                if (!p || (!Array.isArray(p.items) && !Array.isArray(p.counts))) return false;
+                if (!p || (!Array.isArray(p.items) && !Array.isArray(p.counts) && !Array.isArray(p.carcass))) return false;
                 vacuumRestoring = true;
                 // إعادة بناء الأصناف الموزونة بالقيم المحفوظة
                 (p.items || []).forEach(saved => {
@@ -2753,15 +2778,32 @@
                 // إعادة بناء أصناف العدد فقط
                 (p.counts || []).forEach(saved => {
                     if (typeof saved.dbIndex !== 'number' || !VACUUM_COUNT_ITEMS_DB[saved.dbIndex]) return;
+                    // مقدم/فخد الكركس اتنقلوا من العدديات لقسم الكركس — تجاهل أي عدد محفوظ ليهم
+                    if (saved.dbIndex === 5 || saved.dbIndex === 6) return;
                     const id = 'vacCount' + (vacuumCountCounter++);
                     vacuumCountItems.push({ id: id, dbIndex: saved.dbIndex, count: saved.count });
                 });
-                if (vacuumAddedItems.length === 0 && vacuumCountItems.length === 0) {
+                // إعادة بناء قطع الكركس المحفوظة
+                (p.carcass || []).forEach(saved => {
+                    if (saved.type !== 'مقدم' && saved.type !== 'فخد') return;
+                    const id = 'vacCarcass' + (vacuumCarcassCounter++);
+                    vacuumCarcassItems.push({ id: id, type: saved.type, gross: saved.gross, noHook: !!saved.noHook });
+                });
+                if (vacuumAddedItems.length === 0 && vacuumCountItems.length === 0 && vacuumCarcassItems.length === 0) {
                     vacuumRestoring = false;
                     return false;
                 }
                 renderVacuumItems();
                 renderVacuumCountItems();
+                renderVacuumCarcassItems();
+                // استرجاع قيم خانات الكركس (صريحة، مش اعتماداً على value في الـ HTML بس)
+                vacuumCarcassItems.forEach(entry => {
+                    const gr = document.getElementById(entry.id + '_gross');
+                    const nh = document.getElementById(entry.id + '_noHook');
+                    if (gr && entry.gross !== undefined && entry.gross !== null) gr.value = entry.gross;
+                    if (nh) nh.checked = !!entry.noHook;
+                    calculateVacuumCarcassItem(entry.id, false);
+                });
                 // استرجاع قيم خانات العدد (صريحة، مش اعتماداً على value في الـ HTML بس)
                 vacuumCountItems.forEach(entry => {
                     const inp = document.getElementById(entry.id + '_count');
@@ -2784,6 +2826,7 @@
                 updateVacuumTotals();
                 populateVacuumItemSelect();
                 populateVacuumCountSelect();
+                populateVacuumCarcassSelect();
                 vacuumRestoring = false;
                 saveVacuumSession();
                 return true;
@@ -2796,7 +2839,7 @@
 
         // مسح بيانات اللحمة الفاكيوم — فقط لما المستخدم يدوس الزرار ويأكد
         function clearVacuumSession() {
-            if (!window.confirm('هل أنت متأكد أنك عايز تمسح كل بيانات اللحمة الفاكيوم المحفوظة على الجهاز؟ هيتمسح كل الأصناف والأوزان والعدديات ومينفعش ترجعها تاني.')) return;
+            if (!window.confirm('هل أنت متأكد أنك عايز تمسح كل بيانات اللحمة الفاكيوم المحفوظة على الجهاز؟ هيتمسح كل الأصناف والأوزان والعدديات والكركس ومينفعش ترجعها تاني.')) return;
             try {
                 localStorage.removeItem(VACUUM_SESSION_KEY);
             } catch (err) {
@@ -2804,12 +2847,16 @@
             }
             vacuumAddedItems = [];
             vacuumCountItems = [];
+            vacuumCarcassItems = [];
             const list = document.getElementById('vacuumItemsList');
             if (list) list.innerHTML = '';
             const clist = document.getElementById('vacuumCountList');
             if (clist) clist.innerHTML = '';
+            const carcassList = document.getElementById('vacuumCarcassList');
+            if (carcassList) carcassList.innerHTML = '';
             populateVacuumItemSelect();
             populateVacuumCountSelect();
+            populateVacuumCarcassSelect();
             updateVacuumTotals();
             showNotification('تم مسح بيانات اللحمة الفاكيوم');
         }
@@ -2900,6 +2947,136 @@
             saveVacuumSession();
         }
 
+        // --- قطع الكركس (مقدم / فخد) ---
+        // كل قطعة برقم لوحدها (مقدم 1، مقدم 2، ... / فخد 1، فخد 2، ...).
+        // الصافي = الوزن القائم - 0.5 كجم (خصم الشنكل)، إلا لو تم تفعيل "بدون خصم الشنكل".
+        // قطع الكركس لا تدخل في أي إجمالي وزن (ولا في إجمالي الـ14).
+        function vacuumCarcassNumber(entry) {
+            let n = 0;
+            for (const e of vacuumCarcassItems) {
+                if (e.type === entry.type) n++;
+                if (e === entry) return n;
+            }
+            return n;
+        }
+
+        function populateVacuumCarcassSelect() {
+            const select = document.getElementById('vacuumCarcassSelect');
+            if (!select) return;
+            select.innerHTML = '<option value="">-- اختر القطعة لإضافتها --</option>';
+            VACUUM_CARCASS_TYPES.forEach(type => {
+                const opt = document.createElement('option');
+                opt.value = type;
+                opt.innerText = type + ' كركس';
+                select.appendChild(opt);
+            });
+        }
+
+        function buildVacuumCarcassCardHtml(entry) {
+            const num = vacuumCarcassNumber(entry);
+            const title = entry.type + ' ' + num;
+            const grossVal = (entry.gross !== undefined && entry.gross !== null) ? entry.gross : '';
+            const noHookChecked = entry.noHook ? ' checked' : '';
+            return `
+                <div class="vac-item-card" id="${entry.id}_card">
+                    <div class="vac-item-header">
+                        <span class="vac-item-name">${title}</span>
+                        <button class="vac-remove-btn" onclick="removeVacuumCarcassItem('${entry.id}')">🗑 إزالة</button>
+                    </div>
+                    <div class="vac-toggle-row">
+                        <span class="vac-toggle-label">بدون خصم الشنكل (500 جم)</span>
+                        <label class="vac-switch">
+                            <input type="checkbox" id="${entry.id}_noHook"${noHookChecked} onchange="onVacuumCarcassToggle('${entry.id}')">
+                            <span class="vac-switch-slider"></span>
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label style="font-size:0.85rem;">الوزن القائم على الميزان (كجم)</label>
+                        <input type="number" id="${entry.id}_gross" value="${grossVal}" placeholder="مثال: 13" oninput="onVacuumCarcassInput('${entry.id}')">
+                    </div>
+                    <div class="vac-item-result" id="${entry.id}_resultGrid" style="display:none;">
+                        <div class="result-box green" style="margin-bottom:0;">
+                            <div class="result-box-label">الصافي (بعد خصم الشنكل)</div>
+                            <div class="result-box-value" id="${entry.id}_net" style="font-size:1.1rem;">0.000 كجم</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderVacuumCarcassItems() {
+            const list = document.getElementById('vacuumCarcassList');
+            if (!list) return;
+            let html = '';
+            vacuumCarcassItems.forEach(entry => {
+                html += buildVacuumCarcassCardHtml(entry);
+            });
+            list.innerHTML = html;
+            vacuumCarcassItems.forEach(entry => calculateVacuumCarcassItem(entry.id, false));
+            populateVacuumCarcassSelect();
+        }
+
+        function addVacuumCarcassItem() {
+            const select = document.getElementById('vacuumCarcassSelect');
+            if (!select) return;
+            const type = select.value;
+            if (type !== 'مقدم' && type !== 'فخد') return;
+            const id = 'vacCarcass' + (vacuumCarcassCounter++);
+            vacuumCarcassItems.push({ id: id, type: type, gross: '', noHook: false });
+            renderVacuumCarcassItems();
+            select.value = '';
+            saveVacuumSession();
+        }
+
+        function removeVacuumCarcassItem(id) {
+            vacuumCarcassItems = vacuumCarcassItems.filter(a => a.id !== id);
+            renderVacuumCarcassItems();
+            saveVacuumSession();
+        }
+
+        // حساب صافي قطعة كركس واحدة وعرضه على الكارت (من غير أي تأثير على الإجماليات)
+        function calculateVacuumCarcassItem(id, doSave = true) {
+            const entry = vacuumCarcassItems.find(a => a.id === id);
+            if (!entry) return;
+            const grossInput = document.getElementById(id + '_gross');
+            const noHookInput = document.getElementById(id + '_noHook');
+            const resultGrid = document.getElementById(id + '_resultGrid');
+            const netEl = document.getElementById(id + '_net');
+            if (!grossInput) return;
+            const gross = parseFloat(grossInput.value);
+            const noHook = noHookInput ? noHookInput.checked : false;
+            entry.gross = grossInput.value;
+            entry.noHook = noHook;
+            if (isNaN(gross) || gross <= 0) {
+                if (resultGrid) resultGrid.style.display = 'none';
+                if (doSave) saveVacuumSession();
+                return;
+            }
+            const net = Math.max(0, gross - (noHook ? 0 : VACUUM_HOOK_DEDUCTION));
+            if (netEl) netEl.innerText = net.toFixed(3) + ' كجم';
+            if (resultGrid) resultGrid.style.display = 'grid';
+            if (doSave) saveVacuumSession();
+        }
+
+        function onVacuumCarcassInput(id) {
+            calculateVacuumCarcassItem(id);
+        }
+
+        function onVacuumCarcassToggle(id) {
+            calculateVacuumCarcassItem(id);
+        }
+
+        // صافي قطعة كركس للرسالة (نفس معادلة الكارت)، أو null لو مفيش وزن قائم صحيح أكبر من صفر
+        function getVacuumCarcassNetForMessage(entry) {
+            const grossInput = document.getElementById(entry.id + '_gross');
+            const noHookInput = document.getElementById(entry.id + '_noHook');
+            if (!grossInput) return null;
+            const gross = parseFloat(grossInput.value);
+            const noHook = noHookInput ? noHookInput.checked : false;
+            if (isNaN(gross) || gross <= 0) return null;
+            return Math.max(0, gross - (noHook ? 0 : VACUUM_HOOK_DEDUCTION));
+        }
+
         // --- رسالة الوارد (نسخ) ---
         // الوزن اللي بيتكتب جنب كل صنف هو صافي الوزن (مش الإذن).
         // الأرقام بتتكتب لحد 3 علامات عشرية مع حذف الأصفار الزيادة (مثال: 144، 95.55، 3.645).
@@ -2928,6 +3105,7 @@
         function buildVacuumMessage() {
             const firstLines = [];   // أصناف اللحم الـ14 (hasAzn)
             const otherLines = [];   // باقي الأصناف الموزونة (السقط)
+            const carcassLines = []; // الكركس (مقدم / فخد) — لوحده تحت السقط وفوق العدد
             const countLines = [];   // أصناف العدد فقط
             let total14Net = 0;
             let has14 = false;
@@ -2947,6 +3125,25 @@
                 }
             });
 
+            // الكركس: مجموعة المقدم الأول (بالترتيب) وبعدها إجماليها، ثم مجموعة الفخد وبعدها إجماليها
+            VACUUM_CARCASS_TYPES.forEach(type => {
+                const group = vacuumCarcassItems.filter(e => e.type === type);
+                if (group.length === 0) return;
+                let groupTotal = 0;
+                let groupCount = 0;
+                const groupLines = [];
+                group.forEach(entry => {
+                    const net = getVacuumCarcassNetForMessage(entry);
+                    if (net === null) return; // القطعة اللي متكتبش وزنها مبتظهرش
+                    groupCount++;
+                    groupTotal += net;
+                    groupLines.push(type + ' ' + vacuumCarcassNumber(entry) + ' / ' + formatVacuumMsgNumber(net));
+                });
+                if (groupCount === 0) return;
+                carcassLines.push.apply(carcassLines, groupLines);
+                carcassLines.push('اجمالي / ' + formatVacuumMsgNumber(groupTotal));
+            });
+
             const sortedCounts = vacuumCountItems.slice().sort((a, b) => a.dbIndex - b.dbIndex);
             sortedCounts.forEach(entry => {
                 const input = document.getElementById(entry.id + '_count');
@@ -2956,7 +3153,7 @@
                 countLines.push(VACUUM_COUNT_ITEMS_DB[entry.dbIndex] + ' / ' + count);
             });
 
-            if (firstLines.length === 0 && otherLines.length === 0 && countLines.length === 0) return null;
+            if (firstLines.length === 0 && otherLines.length === 0 && carcassLines.length === 0 && countLines.length === 0) return null;
 
             const lines = [];
             lines.push('وارد السلخانة فرع ');
@@ -2967,6 +3164,10 @@
                 lines.push('     ( إجمالي / ' + formatVacuumMsgNumber(total14Net) + ' )');
             }
             lines.push.apply(lines, otherLines);
+            if (carcassLines.length > 0) {
+                lines.push('الكركس:');
+                lines.push.apply(lines, carcassLines);
+            }
             lines.push.apply(lines, countLines);
             lines.push('--------------------------');
             lines.push('سبات');
@@ -3019,6 +3220,7 @@
         window.addEventListener('DOMContentLoaded', function() {
             populateVacuumItemSelect();
             populateVacuumCountSelect();
+            populateVacuumCarcassSelect();
             loadVacuumSession();
         });
 
