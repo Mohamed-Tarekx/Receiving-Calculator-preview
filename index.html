@@ -1505,8 +1505,14 @@
             <button id="docFullListToggleBtn" onclick="toggleDocFullList()" style="display:none; width:100%; padding:12px; margin-bottom:12px; border-radius:10px; border:1px solid #cbd5e1; background-color:#f8fafc; color:#334155; font-weight:bold; font-size:0.9rem; cursor:pointer;">📄 عرض كل أصناف الإذن بالترتيب</button>
             <div id="docFullListContainer" style="display:none;"></div>
 
-            <button id="docPendingToggleBtn" onclick="toggleDocPendingList()" style="display:none; width:100%; padding:12px; margin-bottom:16px; border-radius:10px; border:1px solid #cbd5e1; background-color:#f8fafc; color:#334155; font-weight:bold; font-size:0.9rem; cursor:pointer;">📋 عرض الأصناف الناقصة والمتجاوزة</button>
+            <button id="docPendingToggleBtn" onclick="toggleDocPendingList()" style="display:none; width:100%; padding:12px; margin-bottom:12px; border-radius:10px; border:1px solid #cbd5e1; background-color:#f8fafc; color:#334155; font-weight:bold; font-size:0.9rem; cursor:pointer;">📋 عرض الأصناف الناقصة والمتجاوزة</button>
             <div id="docPendingListContainer" style="display:none;"></div>
+
+            <button id="docHalfListToggleBtn" onclick="toggleDocHalfList()" style="display:none; width:100%; padding:12px; margin-bottom:12px; border-radius:10px; border:1px solid #cbd5e1; background-color:#f8fafc; color:#334155; font-weight:bold; font-size:0.9rem; cursor:pointer;">⏳ عرض أصناف نصف المدة</button>
+            <div id="docHalfListContainer" style="display:none;"></div>
+
+            <button id="docSettleListToggleBtn" onclick="toggleDocSettleList()" style="display:none; width:100%; padding:12px; margin-bottom:16px; border-radius:10px; border:1px solid #cbd5e1; background-color:#f8fafc; color:#334155; font-weight:bold; font-size:0.9rem; cursor:pointer;">🔧 عرض أصناف التسوية</button>
+            <div id="docSettleListContainer" style="display:none;"></div>
 
             <div class="form-group" id="docSearchGroup" style="display:none;">
                 <label>بحث بآخر أرقام من الباركود</label>
@@ -1528,6 +1534,9 @@
                         <li>"✓ استلمنا الكمية كاملة" بيعلّم الصنف مكتمل. "➕ جزئي" بيسجل كمية لقيتها دلوقتي وبتتجمع على اللي قبلها (2 + 3 = 5)، و"تعديل" بيمسح الهيستوري. لو الإجمالي عدّى الفعلية بيحذرك وبيتلوّن برتقالي.</li>
                         <li>"عرض كل الأصناف" و"الأصناف الناقصة": بتختار الإذن الأول (وجنبه الأعداد)، وجواه بحث بالاسم حرف بحرف وزرار رجوع ثابت فوق.</li>
                         <li>التقدم بيتحفظ تلقائياً. "✕ إلغاء الإذن" بيسألك تلغي أنهي إذن أو كل الأذونات.</li>
+                        <li>📅 الصلاحية: دوس على زر "صلاحية" في كارت الصنف واكتب تاريخ الإنتاج والانتهاء (اختياري). لو الصنف عدى نصف مدته هيتعلم "⏳ نصف المدة"، ولو منتهي هيتعلم "⛔ منتهي"، وبيتجمعوا في خانة "أصناف نصف المدة".</li>
+                        <li>🔧 التسوية: دوس على زر "تسوية" في كارت الصنف واكتب شرح التسوية (مثال: 4 على باركود و2 على باركود تاني - خطأ تحويل). الصنف المتعلم تسوية بيتحسب محسوم وبيتشال من النواقص، وبيتجمع في خانة "أصناف التسوية".</li>
+                        <li>⚠️ لو الباركود اللي كتبته موجود في أكتر من إذن، هيظهر تحذير أصفر، ولما تعلّم استلام (كامل أو جزئي) هيطلب منك تأكيد فيه اسم الصنف وكميته ورقم الإذن والباركود — وده في وضع "عدة أذونات" بس.</li>
                     </ol>
                 </details>
             </div>
@@ -3243,8 +3252,9 @@
         let docs = [];
         let docMode = 'single'; // 'single' | 'multi'
         // حالة شاشتين التصفح (كل الأصناف / الناقصة): ظاهرة ولا لأ، الإذن المفتوح، نص البحث بالاسم
-        const docBrowse = { full: { vis: false, docId: null, q: '' }, pending: { vis: false, docId: null, q: '' } };
+        const docBrowse = { full: { vis: false, docId: null, q: '' }, pending: { vis: false, docId: null, q: '' }, half: { vis: false, docId: null, q: '' }, settlement: { vis: false, docId: null, q: '' } };
         const docOpenPartial = new Set(); // مفاتيح الأصناف اللي خانة الجزئي مفتوحة فيها
+        const docOpenExpiry = new Set(); // مفاتيح الأصناف اللي قسم الصلاحية مفتوح فيها (في الذاكرة بس)
 
         function newDocId() { return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
         function escHtml(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -3253,8 +3263,14 @@
         }
         function getDocById(id) { return docs.find(d => d.id === id); }
         function getProgress(doc, m) {
-            if (!doc.progress[m]) doc.progress[m] = { checked: false, partialQty: 0, partialHistory: [] };
-            return doc.progress[m];
+            if (!doc.progress[m]) doc.progress[m] = { checked: false, partialQty: 0, partialHistory: [], productionDate: '', expiryDate: '', settlement: false, settlementNote: '' };
+            const p = doc.progress[m];
+            // جلسات قديمة محفوظة من غير الحقول الجديدة: نكمّلها بقيم افتراضية
+            if (p.productionDate === undefined) p.productionDate = '';
+            if (p.expiryDate === undefined) p.expiryDate = '';
+            if (p.settlement === undefined) p.settlement = false;
+            if (p.settlementNote === undefined) p.settlementNote = '';
+            return p;
         }
         function docBadgeHtml(doc) {
             return `<span style="display:inline-block; background:var(--dark-header); color:#fff; border-radius:20px; padding:3px 10px; font-size:0.8rem; font-weight:800;">📄 إذن رقم ${escHtml(doc.docNo || 'غير محدد')}</span>`;
@@ -3300,6 +3316,7 @@
         // حالة الصنف: هل لسه مطلوب استلامه؟ (مش متعلّم عليه ولا كميته الجزئية وصلت للفعلية)
         function isItemOpen(doc, it) {
             const p = getProgress(doc, it.mNumber);
+            if (p.settlement) return false;
             if (p.checked) return false;
             const a = parseFloat(it.actualQty);
             if (!isNaN(a) && p.partialQty >= a) return false;
@@ -3307,9 +3324,169 @@
         }
         function getItemReceived(doc, it) {
             const p = getProgress(doc, it.mNumber);
+            if (p.settlement) return 0;
             const a = parseFloat(it.actualQty);
             if (p.checked && !isNaN(a)) return a;
             return p.partialQty || 0;
+        }
+
+        // --- الصلاحية: تواريخ إنتاج/انتهاء اختيارية لكل صنف + علامة نصف المدة ---
+        // التواريخ بتتخزن نصوص 'YYYY-MM-DD' (من input type=date) وبتتحسب تواريخ محلية عند منتصف الليل
+        function parseLocalDate(s) {
+            if (!s) return null;
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s).trim());
+            if (!m) return null;
+            const d = new Date(+m[1], +m[2] - 1, +m[3]);
+            return isNaN(d.getTime()) ? null : d;
+        }
+        // kind: 'none' | 'production-only' | 'expiry-only' | 'ok' | 'half' | 'expired'
+        // نصف المدة = النهاردة بعد نقطة المنتصف بين الإنتاج والانتهاء. `today` للاختبار بس (افتراضي: النهاردة)
+        function getDocExpiryInfo(prog, today) {
+            const prod = parseLocalDate(prog.productionDate);
+            const exp = parseLocalDate(prog.expiryDate);
+            const t = (today instanceof Date) ? today : new Date();
+            const now = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+            const dayMs = 24 * 60 * 60 * 1000;
+            if (!exp) return { kind: prod ? 'production-only' : 'none', remainingDays: null };
+            const remainingDays = Math.round((exp.getTime() - now.getTime()) / dayMs);
+            if (now.getTime() > exp.getTime()) return { kind: 'expired', remainingDays };
+            if (prod) {
+                const mid = new Date(prod.getTime() + Math.floor((exp.getTime() - prod.getTime()) / 2));
+                if (now.getTime() > mid.getTime()) return { kind: 'half', remainingDays };
+                return { kind: 'ok', remainingDays };
+            }
+            return { kind: 'expiry-only', remainingDays };
+        }
+        function getDocExpiryBadgeHtml(prog) {
+            const info = getDocExpiryInfo(prog);
+            if (info.kind === 'expired') return `<div style="font-size:0.8rem; margin-top:6px;"><span style="font-weight:800; padding:4px 10px; border-radius:20px; background:#fef2f2; color:#b91c1c;">⛔ منتهي</span> <span style="color:#b91c1c;">منتهي من ${-info.remainingDays} يوم</span></div>`;
+            if (info.kind === 'half') return `<div style="font-size:0.8rem; margin-top:6px;"><span style="font-weight:800; padding:4px 10px; border-radius:20px; background:#fffbeb; color:#b45309;">⏳ نصف المدة</span> <span style="color:#92400e;">متبقي ${info.remainingDays} يوم</span></div>`;
+            if (info.kind === 'expiry-only') return `<div style="font-size:0.8rem; color:#0369a1; margin-top:6px;">متبقي ${info.remainingDays} يوم على الانتهاء</div>`;
+            return '';
+        }
+        function getDocHalfCounts(doc) {
+            let half = 0, expired = 0;
+            doc.items.forEach(it => {
+                const k = getDocExpiryInfo(getProgress(doc, it.mNumber)).kind;
+                if (k === 'half') half++; else if (k === 'expired') expired++;
+            });
+            return { half, expired };
+        }
+        function getDocSettlementCount(doc) {
+            let n = 0;
+            doc.items.forEach(it => { if (getProgress(doc, it.mNumber).settlement) n++; });
+            return n;
+        }
+
+        // --- الباركود المكرر: تحذير + تأكيد في وضع "عدة أذونات" بس ---
+        // الفلتر بالإذن مرفوض من المستخدم: الاستلام من أذونات مجمعة ميزة، والشخص مش عارف الصنف تبع أنهي إذن
+        function isMultiDocMode() { return docMode === 'multi' && docs.length > 1; }
+        // عدد الأصناف في أذونات تانية بنفس الباركود الكامل، أو (من نتايج البحث ctx='s') اللي باركودها بينتهي بالأرقام المبحوث عنها دلوقتي
+        function getDocDuplicateInfo(docId, barcode, ctx) {
+            let count = 0;
+            const otherDocs = new Set();
+            let digits = '';
+            if (ctx === 's') {
+                const inp = document.getElementById('docSearchInput');
+                if (inp) digits = toEnglishDigits(inp.value).replace(/\D/g, '');
+            }
+            docs.forEach(d => {
+                if (d.id === docId) return;
+                d.items.forEach(it => {
+                    const match = digits ? it.barcode.endsWith(digits) : it.barcode === barcode;
+                    if (match) { count++; otherDocs.add(d.id); }
+                });
+            });
+            return { count, docs: otherDocs.size };
+        }
+        // بيرجع true لو مفيش تكرار أو المستخدم أكّد؛ false لو لغى (مفيش أي تغيير في الحالة)
+        function confirmDocDuplicate(doc, it, ctx, actionLabel) {
+            if (!isMultiDocMode()) return true;
+            const dup = getDocDuplicateInfo(doc.id, it.barcode, ctx);
+            if (dup.count === 0) return true;
+            const qty = (it.actualQty === '' || it.actualQty === undefined || it.actualQty === null) ? '-' : it.actualQty;
+            return window.confirm(`الصنف ده موجود في أكتر من إذن.\nهتعلّم ${actionLabel}: ${it.itemName || '(بدون اسم)'} — الكمية: ${qty} — إذن رقم: ${doc.docNo || 'غير محدد'} — باركود: ${it.barcode}؟`);
+        }
+
+        // --- فتح/قفل قسم الصلاحية + التسوية (حالة الفتح في الذاكرة بس، زي خانة الجزئي) ---
+        function scrollDocCardIntoView(key) {
+            setTimeout(() => {
+                const el = document.getElementById('docItemBox_' + key) || document.getElementById('docCompactCard_' + key);
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, 60);
+        }
+        function toggleDocExpiryBox(key) {
+            if (docOpenExpiry.has(key)) docOpenExpiry.delete(key); else docOpenExpiry.add(key);
+            renderDocAll();
+            if (docOpenExpiry.has(key)) scrollDocCardIntoView(key); // مرة واحدة بس عند الفتح، مش مع كل إعادة رسم
+        }
+        function onDocDateChange(docId, m, which, value) {
+            const doc = getDocById(docId);
+            if (!doc) return;
+            const prog = getProgress(doc, m);
+            prog[which === 'production' ? 'productionDate' : 'expiryDate'] = value || '';
+            saveDocSession();
+            renderDocAll(); // بيحافظ على السكرول (renderDocAll) وعلى حالة فتح القسم (docOpenExpiry)
+        }
+        function toggleDocSettlement(docId, m, ctx) {
+            const doc = getDocById(docId);
+            if (!doc) return;
+            const prog = getProgress(doc, m);
+            if (!prog.settlement) {
+                if (prog.checked || prog.partialQty > 0) {
+                    if (!window.confirm('هيتلغي الاستلام المسجل للصنف ده (كامل أو جزئي) ويتحول لتسوية؟')) return;
+                }
+                prog.settlement = true;
+                prog.checked = false;
+                prog.partialQty = 0;
+                prog.partialHistory = [];
+                saveDocSession();
+                renderDocAll();
+                scrollDocCardIntoView(docId + '_' + m + '_' + (ctx || 's')); // مرة واحدة بس عند التشغيل، عشان خانة الشرح تبان
+            } else {
+                prog.settlement = false; // الملاحظة بتفضل محفوظة لو رجّع التسوية تاني
+                saveDocSession();
+                renderDocAll();
+            }
+        }
+        function onDocSettlementNote(docId, m, value) {
+            const doc = getDocById(docId);
+            if (!doc) return;
+            getProgress(doc, m).settlementNote = value || '';
+            saveDocSession(); // من غير إعادة رسم، عشان الكتابة متقطعش والتركيز ميتفقدش
+        }
+
+        // قسم الصلاحية + قسم التسوية في كارت الصنف (نفس الشكل في كارت البحث الكبير والكارت المضغوط)
+        function docExpirySectionHtml(doc, it, prog, key) {
+            const open = docOpenExpiry.has(key);
+            const info = getDocExpiryInfo(prog);
+            const rem = info.kind === 'expired' ? `منتهي من ${-info.remainingDays} يوم`
+                : (info.remainingDays != null ? `متبقي ${info.remainingDays} يوم على الانتهاء` : '');
+            return `
+                    <div style="margin-top:10px; padding-top:10px; border-top:1px dashed #cbd5e1;">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <button onclick="toggleDocExpiryBox('${key}')" style="padding:8px 12px; border-radius:8px; border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-weight:bold; font-size:0.85rem; cursor:pointer;">📅 صلاحية ${open ? '▲' : '▼'}</button>
+                            ${getDocExpiryBadgeHtml(prog)}
+                        </div>
+                        ${open ? `
+                        <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
+                            <label style="flex:1; min-width:140px; font-size:0.85rem; font-weight:700; color:#334155;">تاريخ الإنتاج
+                                <input type="date" value="${escHtml(prog.productionDate || '')}" onchange="onDocDateChange('${doc.id}','${it.mNumber}','production',this.value)" style="width:100%; padding:8px; margin-top:4px; font-size:0.95rem;">
+                            </label>
+                            <label style="flex:1; min-width:140px; font-size:0.85rem; font-weight:700; color:#334155;">تاريخ الانتهاء
+                                <input type="date" value="${escHtml(prog.expiryDate || '')}" onchange="onDocDateChange('${doc.id}','${it.mNumber}','expiry',this.value)" style="width:100%; padding:8px; margin-top:4px; font-size:0.95rem;">
+                            </label>
+                        </div>
+                        ${rem ? `<div style="font-size:0.85rem; color:#475569; margin-top:6px;">${rem}</div>` : ''}` : ''}
+                    </div>`;
+        }
+        function docSettlementSectionHtml(doc, it, prog, key, ctx) {
+            const on = !!prog.settlement;
+            return `
+                    <div style="margin-top:10px; padding-top:10px; border-top:1px dashed #cbd5e1;">
+                        <button onclick="toggleDocSettlement('${doc.id}','${it.mNumber}','${ctx}')" style="padding:8px 12px; border-radius:8px; font-weight:bold; font-size:0.85rem; cursor:pointer; ${on ? 'background:#ffedd5; color:#9a3412; border:1px solid #fdba74;' : 'background:#f8fafc; color:#334155; border:1px solid #cbd5e1;'}">🔧 تسوية${on ? ' ✓' : ''}</button>
+                        ${on ? `<textarea onchange="onDocSettlementNote('${doc.id}','${it.mNumber}',this.value)" placeholder="اشرح التسوية... مثال: 4 على باركود و2 على باركود تاني - خطأ تحويل" style="width:100%; min-height:56px; padding:10px; margin-top:8px; font-size:0.9rem; border:1px solid #cbd5e1; border-radius:8px;">${escHtml(prog.settlementNote || '')}</textarea>` : ''}
+                    </div>`;
         }
 
         // فهرسة أعمدة الشيت بالاعتماد على نص صف العناوين نفسه (مش على رقم عمود ثابت) عشان نضمن الدقة
@@ -3504,6 +3681,8 @@
             renderDocStatus();
             renderDocPendingList();
             renderDocFullList();
+            renderDocHalfList();
+            renderDocSettleList();
             searchDocPages();
             window.scrollTo(0, y);
         }
@@ -3537,7 +3716,7 @@
             let totalItems = 0, checkedTotal = 0;
             docs.forEach(d => {
                 totalItems += d.items.length;
-                d.items.forEach(it => { if (getProgress(d, it.mNumber).checked) checkedTotal++; });
+                checkedTotal += getDocDoneCount(d); // يشمل التسوية كمحسومة (الخيار أ اللي اختاره المستخدم)
             });
             const okStyle = 'background-color: var(--success-bg); border-color: var(--success-border); color: #065f46; flex-wrap: wrap;';
             if (docs.length === 1) {
@@ -3587,18 +3766,19 @@
             if (docs.length === 0) {
                 localStorage.removeItem(DOC_SESSION_KEY);
                 docMode = 'single';
-                ['full', 'pending'].forEach(k => { docBrowse[k] = { vis: false, docId: null, q: '' }; });
+                ['full', 'pending', 'half', 'settlement'].forEach(k => { docBrowse[k] = { vis: false, docId: null, q: '' }; });
                 docOpenPartial.clear();
+                docOpenExpiry.clear();
                 const searchInput = document.getElementById('docSearchInput');
                 if (searchInput) searchInput.value = '';
                 toggleClearBtn('docSearchInput', 'docSearchClearBtn');
                 const fileInput = document.getElementById('docExcelFile');
                 if (fileInput) fileInput.value = '';
             } else {
-                ['full', 'pending'].forEach(k => { if (docBrowse[k].docId && !getDocById(docBrowse[k].docId)) docBrowse[k].docId = null; });
+                ['full', 'pending', 'half', 'settlement'].forEach(k => { if (docBrowse[k].docId && !getDocById(docBrowse[k].docId)) docBrowse[k].docId = null; });
                 saveDocSession();
             }
-            ['docFullListContainer', 'docPendingListContainer'].forEach(id => { const c = document.getElementById(id); if (c) c.dataset.view = ''; });
+            ['docFullListContainer', 'docPendingListContainer', 'docHalfListContainer', 'docSettleListContainer'].forEach(id => { const c = document.getElementById(id); if (c) c.dataset.view = ''; });
             renderDocAll();
         }
 
@@ -3650,18 +3830,20 @@
             if (distinctDocs > 1) {
                 let need = 0, got = 0;
                 matches.forEach(m => {
+                    if (getProgress(m.doc, m.it.mNumber).settlement) return; // التسوية مش بتتحسب استلام
                     const a = parseFloat(m.it.actualQty);
                     if (!isNaN(a)) need += a;
                     got += getItemReceived(m.doc, m.it);
                 });
                 const left = Math.max(0, need - got);
-                html += `<div class="alert-banner yellow" style="flex-wrap:wrap;">🔎 الباركود ده موجود في ${distinctDocs} أذونات — المطلوب: ${need} | المستلم: ${got} | المتبقي: ${left}</div>`;
+                html += `<div class="alert-banner yellow" style="flex-wrap:wrap;">⚠️ الباركود ده موجود في ${distinctDocs} أذونات (${matches.length} صنف) — اتأكد من اسم الصنف ورقم الإذن والكمية قبل ما تعلّم الاستلام. المطلوب: ${need} | المستلم: ${got} | المتبقي: ${left}</div>`;
             }
             matches.forEach(m => { html += renderDocItemBox(m.doc, m.it, 's'); });
             resultsDiv.innerHTML = html;
         }
 
         function getDocItemStatus(it, prog) {
+            if (prog.settlement) return 'settlement';
             const actualQtyNum = parseFloat(it.actualQty);
             const isOver = !isNaN(actualQtyNum) && prog.partialQty > actualQtyNum;
             if (isOver) return 'over';
@@ -3681,6 +3863,8 @@
                 ? prog.partialHistory.join(' + ') + ' = ' + prog.partialQty : '';
             const overWarningHtml = status === 'over'
                 ? `<div class="alert-banner orange" style="margin-top:8px;">⚠️ الكمية المسجلة (${prog.partialQty}) أكبر من الكمية الفعلية بالإذن (${qtyText})! يُرجى المراجعة.</div>` : '';
+            const checkBtnLabel = prog.settlement ? '🔧 الصنف ده تسوية' : (status === 'checked' ? '✓ تم استلام الكمية كاملة' : '✓ استلمنا الكمية كاملة');
+            const settleDis = prog.settlement ? 'disabled' : '';
             return `
                     <div class="${boxClass}" style="margin-top: 10px;" id="docItemBox_${uid}">
                         <div style="margin-bottom:8px;">${docBadgeHtml(doc)}</div>
@@ -3691,8 +3875,8 @@
                         ${overWarningHtml}
 
                         <div style="margin-top:12px; padding-top:12px; border-top:1px dashed #cbd5e1;">
-                            <button onclick="toggleDocChecked('${doc.id}','${m}')" style="width:100%; padding:12px; border-radius:8px; border:none; font-weight:bold; font-size:0.95rem; cursor:pointer; ${status === 'checked' ? 'background-color: var(--success); color:white;' : 'background-color:#e2e8f0; color:#334155;'}">
-                                ${status === 'checked' ? '✓ تم استلام الكمية كاملة' : '✓ استلمنا الكمية كاملة'}
+                            <button onclick="toggleDocChecked('${doc.id}','${m}','${ctx}')" ${settleDis} style="width:100%; padding:12px; border-radius:8px; border:none; font-weight:bold; font-size:0.95rem; cursor:pointer; ${status === 'checked' ? 'background-color: var(--success); color:white;' : 'background-color:#e2e8f0; color:#334155;'}">
+                                ${checkBtnLabel}
                             </button>
                         </div>
 
@@ -3702,19 +3886,25 @@
                                 الكمية المسجلة لحد دلوقتي: <b>${historyText}</b>
                             </div>
                             <div style="display:flex; gap:8px;">
-                                <input type="number" id="docPartialInput_${uid}" placeholder="اكتب العدد اللي لقيته" style="flex:1; padding:10px; font-size:0.95rem;">
-                                <button onclick="addDocPartialQty('${doc.id}','${m}','${ctx}')" style="background-color: var(--dark-header); color:white; border:none; border-radius:8px; padding:0 16px; font-weight:bold; white-space:nowrap;">إضافة</button>
+                                <input type="number" id="docPartialInput_${uid}" placeholder="اكتب العدد اللي لقيته" ${settleDis} style="flex:1; padding:10px; font-size:0.95rem;">
+                                <button onclick="addDocPartialQty('${doc.id}','${m}','${ctx}')" ${settleDis} style="background-color: var(--dark-header); color:white; border:none; border-radius:8px; padding:0 16px; font-weight:bold; white-space:nowrap;">إضافة</button>
                                 ${prog.partialHistory && prog.partialHistory.length > 0 ? `<button onclick="resetDocPartialQty('${doc.id}','${m}')" style="background-color:#f1f5f9; color:#334155; border:1px solid #cbd5e1; border-radius:8px; padding:0 14px; font-weight:bold; white-space:nowrap;">تعديل</button>` : ''}
                             </div>
                         </div>
+                        ${docExpirySectionHtml(doc, it, prog, uid)}
+                        ${docSettlementSectionHtml(doc, it, prog, uid, ctx)}
                     </div>
                 `;
         }
 
-        function toggleDocChecked(docId, m) {
+        function toggleDocChecked(docId, m, ctx) {
             const doc = getDocById(docId);
             if (!doc) return;
             const prog = getProgress(doc, m);
+            if (prog.settlement) { showNotification('الصنف ده متعلم تسوية — الغي التسوية الأول عشان تسجّل استلام.'); return; }
+            const it = doc.items.find(x => x.mNumber === m);
+            // التأكيد بس عند التعليم (مش عند إلغاء العلامة)، وفي وضع عدة أذونات بس لو فيه تكرار
+            if (!prog.checked && it && !confirmDocDuplicate(doc, it, ctx, 'استلام')) return;
             prog.checked = !prog.checked;
             saveDocSession();
             renderDocAll();
@@ -3731,7 +3921,9 @@
                 return;
             }
             const prog = getProgress(doc, m);
+            if (prog.settlement) { showNotification('الصنف ده متعلم تسوية — الغي التسوية الأول عشان تسجّل استلام.'); return; }
             const it = doc.items.find(x => x.mNumber === m);
+            if (it && !confirmDocDuplicate(doc, it, ctx, 'استلام جزئي')) return;
             const actualQtyNum = it ? parseFloat(it.actualQty) : NaN;
             const newTotal = (prog.partialQty || 0) + val;
             if (it && !isNaN(actualQtyNum) && newTotal > actualQtyNum) {
@@ -3769,10 +3961,13 @@
         // --- شاشتين التصفح: "كل الأصناف" و"الأصناف الناقصة" - نفس الفكرة: اختيار الإذن ← أصناف الإذن + بحث بالاسم ---
         const DOC_BROWSERS = {
             full:    { cid: 'docFullListContainer',    bid: 'docFullListToggleBtn', ctx: 'f', pick: '📄 اختار الإذن اللي عايز تشوف أصنافه:' },
-            pending: { cid: 'docPendingListContainer', bid: 'docPendingToggleBtn',  ctx: 'q', pick: '📋 اختار الإذن اللي عايز تراجع نواقصه:' }
+            pending: { cid: 'docPendingListContainer', bid: 'docPendingToggleBtn',  ctx: 'q', pick: '📋 اختار الإذن اللي عايز تراجع نواقصه:' },
+            half:    { cid: 'docHalfListContainer',    bid: 'docHalfListToggleBtn', ctx: 'h', pick: '⏳ اختار الإذن اللي عايز تشوف أصناف نصف المدة فيه:' },
+            settlement: { cid: 'docSettleListContainer', bid: 'docSettleListToggleBtn', ctx: 't', pick: '🔧 اختار الإذن اللي عايز تشوف أصناف التسوية فيه:' }
         };
 
         function getDocStatusBadge(it, prog, status) {
+            if (prog.settlement) return { text: '🔧 تسوية', color: '#9a3412', bg: '#ffedd5' };
             if (status === 'over') return { text: '⚠️ تجاوز', color: '#d97706', bg: '#fffbeb' };
             if (status === 'checked') return { text: '✅ مكتمل', color: '#065f46', bg: '#ecfdf5' };
             const a = parseFloat(it.actualQty);
@@ -3789,13 +3984,14 @@
 
         function getDocDoneCount(doc) {
             let n = 0;
-            doc.items.forEach(it => { if (getProgress(doc, it.mNumber).checked) n++; });
+            doc.items.forEach(it => { const p = getProgress(doc, it.mNumber); if (p.checked || p.settlement) n++; });
             return n;
         }
 
         // الصنف "محتاج مراجعة": تجاوز، أو ناقص (مش مكتمل وكميته الجزئية أقل من الفعلية)
         function getDocItemPendingKind(doc, it) {
             const prog = getProgress(doc, it.mNumber);
+            if (prog.settlement) return null;
             const status = getDocItemStatus(it, prog);
             if (status === 'over') return 'over';
             if (status === 'checked') return null;
@@ -3839,6 +4035,8 @@
         }
         function toggleDocFullList() { toggleDocBrowser('full'); }
         function toggleDocPendingList() { toggleDocBrowser('pending'); }
+        function toggleDocHalfList() { toggleDocBrowser('half'); }
+        function toggleDocSettleList() { toggleDocBrowser('settlement'); }
 
         function openDocBrowserDoc(kind, docId) {
             docBrowse[kind].docId = docId;
@@ -3889,10 +4087,12 @@
             const qtyText = (it.actualQty !== '' && it.actualQty !== undefined && it.actualQty !== null) ? it.actualQty : '-';
             const isChecked = status === 'checked';
             const open = docOpenPartial.has(key);
+            const checkBtnLabel = prog.settlement ? '🔧 تسوية' : (isChecked ? '✓ تم استلام الكمية كاملة' : '✓ استلام كامل');
+            const settleDis = prog.settlement ? 'disabled' : '';
             const hist = prog.partialHistory && prog.partialHistory.length > 0 ? prog.partialHistory.join(' + ') + ' = ' + prog.partialQty : '';
             const border = status === 'over' ? '#fde68a' : '#e2e8f0';
             return `
-                <div style="padding:12px; border:1px solid ${border}; border-radius:10px; margin-bottom:8px; background:#fff;">
+                <div id="docCompactCard_${key}" style="padding:12px; border:1px solid ${border}; border-radius:10px; margin-bottom:8px; background:#fff;">
                     <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:10px;">
                         <div style="flex:1; min-width:0;">
                             <div style="font-size:0.95rem; font-weight:700; color:var(--dark-header);">${m}. ${escHtml(it.itemName) || '(اسم غير متوفر)'}</div>
@@ -3903,15 +4103,17 @@
                         <div style="flex-shrink:0; font-size:0.8rem; font-weight:700; padding:6px 10px; border-radius:20px; white-space:nowrap; color:${badge.color}; background-color:${badge.bg};">${badge.text}</div>
                     </div>
                     <div style="display:flex; gap:8px; margin-top:10px;">
-                        <button onclick="toggleDocChecked('${doc.id}','${m}')" style="flex:1; padding:10px; border-radius:8px; border:none; font-weight:bold; font-size:0.85rem; cursor:pointer; ${isChecked ? 'background-color: var(--success); color:white;' : 'background-color:#e2e8f0; color:#334155;'}">${isChecked ? '✓ تم استلام الكمية كاملة' : '✓ استلام كامل'}</button>
-                        <button onclick="toggleDocPartialBox('${key}')" style="flex:1; padding:10px; border-radius:8px; border:1px solid #cbd5e1; font-weight:bold; font-size:0.85rem; cursor:pointer; background:${open ? '#e0f2fe' : '#f8fafc'}; color:#0369a1;">${open ? '▲ إخفاء الجزئي' : '➕ جزئي'}</button>
+                        <button onclick="toggleDocChecked('${doc.id}','${m}','${ctx}')" ${settleDis} style="flex:1; padding:10px; border-radius:8px; border:none; font-weight:bold; font-size:0.85rem; cursor:pointer; ${isChecked ? 'background-color: var(--success); color:white;' : 'background-color:#e2e8f0; color:#334155;'}">${checkBtnLabel}</button>
+                        <button onclick="toggleDocPartialBox('${key}')" ${settleDis} style="flex:1; padding:10px; border-radius:8px; border:1px solid #cbd5e1; font-weight:bold; font-size:0.85rem; cursor:pointer; background:${open ? '#e0f2fe' : '#f8fafc'}; color:#0369a1;">${open ? '▲ إخفاء الجزئي' : '➕ جزئي'}</button>
                     </div>
-                    ${open ? `
+                    ${open && !prog.settlement ? `
                     <div style="display:flex; gap:8px; margin-top:8px;">
                         <input type="number" id="docPartialInput_${key}" placeholder="اكتب العدد اللي لقيته" style="flex:1; padding:10px; font-size:0.95rem;">
                         <button onclick="addDocPartialQty('${doc.id}','${m}','${ctx}')" style="background-color: var(--dark-header); color:white; border:none; border-radius:8px; padding:0 16px; font-weight:bold; white-space:nowrap;">إضافة</button>
                         ${hist ? `<button onclick="resetDocPartialQty('${doc.id}','${m}')" style="background-color:#f1f5f9; color:#334155; border:1px solid #cbd5e1; border-radius:8px; padding:0 14px; font-weight:bold; white-space:nowrap;">تعديل</button>` : ''}
                     </div>` : ''}
+                    ${docExpirySectionHtml(doc, it, prog, key)}
+                    ${docSettlementSectionHtml(doc, it, prog, key, ctx)}
                 </div>`;
         }
 
@@ -3923,11 +4125,19 @@
             if (!doc || !listEl) return;
             const ctx = DOC_BROWSERS[kind].ctx;
             const sorted = [...doc.items].sort((a, b) => parseInt(a.mNumber, 10) - parseInt(b.mNumber, 10));
-            const base = kind === 'pending' ? sorted.filter(it => getDocItemPendingKind(doc, it)) : sorted;
+            const base = kind === 'pending' ? sorted.filter(it => getDocItemPendingKind(doc, it))
+                : kind === 'half' ? sorted.filter(it => { const k = getDocExpiryInfo(getProgress(doc, it.mNumber)).kind; return k === 'half' || k === 'expired'; })
+                : kind === 'settlement' ? sorted.filter(it => getProgress(doc, it.mNumber).settlement)
+                : sorted;
             if (sumEl) {
                 if (kind === 'pending') {
                     const c = getDocPendingCounts(doc);
                     sumEl.innerText = `${c.pending} ناقص${c.over ? ` — ${c.over} تجاوز` : ''} من ${doc.items.length} صنف`;
+                } else if (kind === 'half') {
+                    const c = getDocHalfCounts(doc);
+                    sumEl.innerText = `⏳ ${c.half} نصف مدة${c.expired ? ` — ⛔ ${c.expired} منتهي` : ''} من ${doc.items.length} صنف`;
+                } else if (kind === 'settlement') {
+                    sumEl.innerText = `🔧 ${getDocSettlementCount(doc)} صنف تسوية من ${doc.items.length} صنف`;
                 } else {
                     sumEl.innerText = `${doc.items.length} صنف — تم استلام ${getDocDoneCount(doc)} بالكامل`;
                 }
@@ -3941,7 +4151,9 @@
             if (tokens.length > 0) html += `<div style="font-size:0.85rem; color:#64748b; margin-bottom:8px;">${shown.length} من ${base.length} صنف</div>`;
             if (shown.length === 0) {
                 html += tokens.length > 0
-                    ? `<div class="alert-banner red">مفيش صنف بالاسم ده${kind === 'pending' ? ' في النواقص' : ' في الإذن'}.</div>`
+                    ? `<div class="alert-banner red">مفيش صنف بالاسم ده${kind === 'pending' ? ' في النواقص' : kind === 'half' ? ' في أصناف نصف المدة' : kind === 'settlement' ? ' في أصناف التسوية' : ' في الإذن'}.</div>`
+                    : kind === 'half' ? `<div class="alert-banner green" style="background-color: var(--success-bg); border-color: var(--success-border); color: #065f46;">مفيش أصناف نصف مدة أو منتهية في الإذن ده.</div>`
+                    : kind === 'settlement' ? `<div class="alert-banner green" style="background-color: var(--success-bg); border-color: var(--success-border); color: #065f46;">مفيش أصناف تسوية في الإذن ده.</div>`
                     : `<div class="alert-banner green" style="background-color: var(--success-bg); border-color: var(--success-border); color: #065f46;">🎉 الإذن ده كل أصنافه مكتملة ومفيش أي تجاوز!</div>`;
             }
             shown.forEach(it => { html += renderDocCompactCard(doc, it, ctx); });
@@ -3960,8 +4172,8 @@
                 return;
             }
             if (btn) btn.style.display = 'block';
-            const label = kind === 'pending' ? 'الأصناف الناقصة والمتجاوزة' : (docs.length > 1 ? 'كل الأصناف (بالأذونات)' : 'كل أصناف الإذن بالترتيب');
-            const icon = kind === 'pending' ? '📋' : '📄';
+            const label = kind === 'pending' ? 'الأصناف الناقصة والمتجاوزة' : kind === 'half' ? 'أصناف نصف المدة' : kind === 'settlement' ? 'أصناف التسوية' : (docs.length > 1 ? 'كل الأصناف (بالأذونات)' : 'كل أصناف الإذن بالترتيب');
+            const icon = kind === 'pending' ? '📋' : kind === 'half' ? '⏳' : kind === 'settlement' ? '🔧' : '📄';
             if (!st.vis) {
                 container.style.display = 'none'; container.innerHTML = ''; container.dataset.view = '';
                 if (btn) btn.innerText = `${icon} عرض ${label}`;
@@ -3992,6 +4204,16 @@
                         side = (c.pending === 0 && c.over === 0)
                             ? `<span style="font-size:0.8rem; font-weight:800; padding:4px 10px; border-radius:20px; background:#ecfdf5; color:#065f46;">✅ مكتمل</span>`
                             : `<span style="display:flex; gap:6px;">${c.pending ? `<span style="font-size:0.8rem; font-weight:800; padding:4px 10px; border-radius:20px; background:#fef9c3; color:#854d0e;">⏳ ${c.pending} ناقص</span>` : ''}${c.over ? `<span style="font-size:0.8rem; font-weight:800; padding:4px 10px; border-radius:20px; background:#fffbeb; color:#d97706;">⚠️ ${c.over} تجاوز</span>` : ''}</span>`;
+                    } else if (kind === 'half') {
+                        const c = getDocHalfCounts(d);
+                        side = (c.half === 0 && c.expired === 0)
+                            ? `<span style="font-size:0.8rem; font-weight:800; padding:4px 10px; border-radius:20px; background:#ecfdf5; color:#065f46;">✅ مفيش نصف مدة</span>`
+                            : `<span style="display:flex; gap:6px;">${c.half ? `<span style="font-size:0.8rem; font-weight:800; padding:4px 10px; border-radius:20px; background:#fffbeb; color:#b45309;">⏳ ${c.half} نصف مدة</span>` : ''}${c.expired ? `<span style="font-size:0.8rem; font-weight:800; padding:4px 10px; border-radius:20px; background:#fef2f2; color:#b91c1c;">⛔ ${c.expired} منتهي</span>` : ''}</span>`;
+                    } else if (kind === 'settlement') {
+                        const n = getDocSettlementCount(d);
+                        side = n === 0
+                            ? `<span style="font-size:0.8rem; font-weight:800; padding:4px 10px; border-radius:20px; background:#f1f5f9; color:#64748b;">مفيش تسوية</span>`
+                            : `<span style="font-size:0.8rem; font-weight:800; padding:4px 10px; border-radius:20px; background:#ffedd5; color:#9a3412;">🔧 ${n} تسوية</span>`;
                     } else {
                         side = `<span class="arrow-left">&#10094;</span>`;
                     }
@@ -4030,6 +4252,8 @@
 
         function renderDocPendingList() { renderDocBrowser('pending'); }
         function renderDocFullList() { renderDocBrowser('full'); }
+        function renderDocHalfList() { renderDocBrowser('half'); }
+        function renderDocSettleList() { renderDocBrowser('settlement'); }
 
         // استرجاع الأذونات المحفوظة بمجرد فتح التطبيق
         window.addEventListener('DOMContentLoaded', function() {
