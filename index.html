@@ -1532,9 +1532,9 @@
                         <li>رقم المستند بيتقرا تلقائياً ويظهر في شارة فوق وفي كل نتيجة. لو مقدرش يلاقيه هيطلب منك تكتبه.</li>
                         <li>اكتب آخر أرقام من الباركود (بيدور في كل الأذونات، وبينتهي بنفس الأرقام بالظبط). الكمية الفعلية المعروضة = الفعلية + البونص. الأذونات الناقصة بتظهر الأول.</li>
                         <li>"✓ استلمنا الكمية كاملة" بيعلّم الصنف مكتمل. "➕ جزئي" بيسجل كمية لقيتها دلوقتي وبتتجمع على اللي قبلها (2 + 3 = 5)، و"تعديل" بيمسح الهيستوري. لو الإجمالي عدّى الفعلية بيحذرك وبيتلوّن برتقالي.</li>
-                        <li>"عرض كل الأصناف" و"الأصناف الناقصة": بتختار الإذن الأول (وجنبه الأعداد)، وجواه بحث بالاسم حرف بحرف وزرار رجوع ثابت فوق.</li>
+                        <li>"عرض كل الأصناف" و"الأصناف الناقصة": بتختار الإذن الأول (وجنبه الأعداد)، وجواه بحث بالاسم حرف بحرف وزرار رجوع ثابت فوق. وفي وضع "عدة أذونات"، في "عرض كل الأصناف" فيه بحث بالاسم فوق كروت الأذونات بيدوّر في كل الأذونات مرة واحدة بكمياتها.</li>
                         <li>التقدم بيتحفظ تلقائياً. "✕ إلغاء الإذن" بيسألك تلغي أنهي إذن أو كل الأذونات.</li>
-                        <li>📅 الصلاحية: دوس على زر "صلاحية" في كارت الصنف واكتب تاريخ الإنتاج والانتهاء (اختياري). لو الصنف عدى نصف مدته هيتعلم "⏳ نصف المدة"، ولو منتهي هيتعلم "⛔ منتهي"، وبيتجمعوا في خانة "أصناف نصف المدة".</li>
+                        <li>📅 الصلاحية: دوس على زر "صلاحية" في كارت الصنف واكتب تاريخ الإنتاج والانتهاء كتابةً (اختياري): اليوم وبعدين الشهر وبعدين السنة، والسنة ممكن تتكتب رقمين (23 = 2023). لو الصنف عدى نصف مدته هيتعلم "⏳ نصف المدة"، ولو منتهي هيتعلم "⛔ منتهي"، وبيتجمعوا في خانة "أصناف نصف المدة".</li>
                         <li>🔧 التسوية: دوس على زر "تسوية" في كارت الصنف واكتب شرح التسوية (مثال: 4 على باركود و2 على باركود تاني - خطأ تحويل). الصنف المتعلم تسوية بيتحسب محسوم وبيتشال من النواقص، وبيتجمع في خانة "أصناف التسوية".</li>
                         <li>⚠️ لو الباركود اللي كتبته موجود في أكتر من إذن، هيظهر تحذير أصفر، ولما تعلّم استلام (كامل أو جزئي) هيطلب منك تأكيد فيه اسم الصنف وكميته ورقم الإذن والباركود — وده في وضع "عدة أذونات" بس.</li>
                     </ol>
@@ -3252,7 +3252,7 @@
         let docs = [];
         let docMode = 'single'; // 'single' | 'multi'
         // حالة شاشتين التصفح (كل الأصناف / الناقصة): ظاهرة ولا لأ، الإذن المفتوح، نص البحث بالاسم
-        const docBrowse = { full: { vis: false, docId: null, q: '' }, pending: { vis: false, docId: null, q: '' }, half: { vis: false, docId: null, q: '' }, settlement: { vis: false, docId: null, q: '' } };
+        const docBrowse = { full: { vis: false, docId: null, q: '', xq: '' }, pending: { vis: false, docId: null, q: '' }, half: { vis: false, docId: null, q: '' }, settlement: { vis: false, docId: null, q: '' } };
         const docOpenPartial = new Set(); // مفاتيح الأصناف اللي خانة الجزئي مفتوحة فيها
         const docOpenExpiry = new Set(); // مفاتيح الأصناف اللي قسم الصلاحية مفتوح فيها (في الذاكرة بس)
 
@@ -3420,13 +3420,131 @@
             renderDocAll();
             if (docOpenExpiry.has(key)) scrollDocCardIntoView(key); // مرة واحدة بس عند الفتح، مش مع كل إعادة رسم
         }
-        function onDocDateChange(docId, m, which, value) {
+        // --- كتابة التاريخ باليد (يوم / شهر / سنة) زي قسم صلاحية المنتجات ---
+        // قاعدة السنة (طلب المستخدم صراحة): مفيش أي إكمال تلقائي للسنة وهي بتتكتب، لأن
+        // "2023" بتبدأ بـ "20" ومينفعش تتقرا 2020. التوسيع لرقمين بيحصل بس عند مغادرة
+        // الخانة (blur) ولو السنة رقمين بالظبط: 23 ← 2023 ، 20 ← 2020. 4 أرقام زي ما هي.
+        function expandDocYear(yStr) {
+            const y = String(yStr == null ? '' : yStr).replace(/\D/g, '');
+            if (/^\d{2}$/.test(y)) return 2000 + parseInt(y, 10);
+            if (/^\d{4}$/.test(y)) return parseInt(y, 10);
+            return null;
+        }
+        // بيرجع {ok:true, dateStr:'YYYY-MM-DD'} أو {ok:false, incomplete:true} (ناقص — مش غلط،
+        // بيتساب زي ما هو من غير حفظ) أو {ok:false, field:'day'|'month'|'year', msg:'...'}
+        function validateDocDateParts(dStr, mStr, yStr) {
+            const d = toEnglishDigits(dStr == null ? '' : dStr).replace(/\D/g, '');
+            const mo = toEnglishDigits(mStr == null ? '' : mStr).replace(/\D/g, '');
+            const yRaw = toEnglishDigits(yStr == null ? '' : yStr).replace(/\D/g, '');
+            if (d === '' && mo === '' && yRaw === '') return { ok: false, empty: true };
+            if (d === '' || mo === '' || yRaw === '') return { ok: false, incomplete: true };
+            if (yRaw.length === 1) return { ok: false, incomplete: true }; // سنة برقم واحد: لسه مخلصش
+            const year = expandDocYear(yRaw);
+            if (year === null) return { ok: false, field: 'year', msg: 'السنة لازم تتكتب رقمين (23 = 2023) أو 4 أرقام.' };
+            const month = parseInt(mo, 10);
+            const day = parseInt(d, 10);
+            if (month < 1 || month > 12) return { ok: false, field: 'month', msg: 'الشهر لازم يكون من 1 لـ 12.' };
+            if (day < 1 || day > 31) return { ok: false, field: 'day', msg: 'اليوم لازم يكون من 1 لـ 31.' };
+            if (year < 2000 || year > 2099) return { ok: false, field: 'year', msg: 'السنة لازم تكون بين 2000 و 2099.' };
+            const dt = new Date(year, month - 1, day);
+            if (dt.getFullYear() !== year || dt.getMonth() !== month - 1 || dt.getDate() !== day) {
+                return { ok: false, field: 'day', msg: 'التاريخ ده مش موجود (مثال: 31/02).' };
+            }
+            const pad = n => String(n).padStart(2, '0');
+            return { ok: true, dateStr: year + '-' + pad(month) + '-' + pad(day) };
+        }
+        function docDateWidgetId(which, docId, m, ctx) { return 'docDateWidget_' + which + '_' + docId + '_' + m + '_' + ctx; }
+        function splitDocDate(value) {
+            const parts = String(value || '').split('-');
+            if (parts.length !== 3) return { d: '', m: '', y: '' };
+            return { d: String(parseInt(parts[2], 10) || ''), m: String(parseInt(parts[1], 10) || ''), y: parts[0] };
+        }
+        // كتابة: قص الأرقام الزيادة، وتنقّل تلقائي يوم ← شهر ← سنة عند رقمين. السنة مفيهاش تنقّل
+        // ولا إكمال وهي بتتكتب. مفيش حفظ ولا إعادة رسم هنا عشان التركيز ميتفقدش أثناء الكتابة.
+        function onDocDateWidgetInput(docId, m, which, ctx, field, el) {
+            el.value = toEnglishDigits(el.value).replace(/\D/g, '').slice(0, field === 'year' ? 4 : 2);
+            const c = el.closest ? el.closest('.custom-date-container') : null;
+            if (c) c.style.borderColor = '';
+            if (document.activeElement === el && el.value.length === 2) {
+                const cont = document.getElementById(docDateWidgetId(which, docId, m, ctx));
+                if (!cont) return;
+                if (field === 'day') { const n = cont.querySelector('.date-month'); if (n) n.focus(); }
+                else if (field === 'month') { const n = cont.querySelector('.date-year'); if (n) n.focus(); }
+            }
+        }
+        // الحفظ بيحصل لما التركيز يسيب الويدجت كله (مش لما ينتقل بين يوم/شهر/سنة جواه)
+        function onDocDateWidgetBlur(docId, m, which, ctx) {
+            setTimeout(() => {
+                const c = document.getElementById(docDateWidgetId(which, docId, m, ctx));
+                const ae = document.activeElement;
+                if (c && ae && c.contains(ae)) return; // التركيز لسه جوه الويدجت
+                saveDocDateFromWidget(docId, m, which, ctx);
+            }, 0);
+        }
+        let docDateRenderTimer = null;
+        // بيقرا التلات خانات ويحفظ لو التاريخ مكتمل وصحيح. بيرجع 'saved' | 'cleared' | 'same' |
+        // 'incomplete' | 'invalid' | 'order' | 'no-container'. التاريخ المحفوظ قبل كده مبيتمسحش
+        // أبداً بإدخال ناقص أو غلط — بيفضل زي ما هو.
+        function saveDocDateFromWidget(docId, m, which, ctx) {
+            const cont = document.getElementById(docDateWidgetId(which, docId, m, ctx));
+            if (!cont) return 'no-container';
             const doc = getDocById(docId);
-            if (!doc) return;
+            if (!doc) return 'no-container';
+            const field = which === 'production' ? 'productionDate' : 'expiryDate';
+            const otherField = which === 'production' ? 'expiryDate' : 'productionDate';
             const prog = getProgress(doc, m);
-            prog[which === 'production' ? 'productionDate' : 'expiryDate'] = value || '';
+            const v = validateDocDateParts(
+                cont.querySelector('.date-day').value,
+                cont.querySelector('.date-month').value,
+                cont.querySelector('.date-year').value
+            );
+            if (v.empty) {
+                if (prog[field] === '') return 'same';
+                prog[field] = '';
+                saveDocSession();
+                scheduleDocDateRender();
+                return 'cleared';
+            }
+            if (v.incomplete) return 'incomplete';
+            if (!v.ok) {
+                cont.style.borderColor = '#dc2626';
+                showNotification(v.msg);
+                return 'invalid';
+            }
+            const other = prog[otherField];
+            if (other && ((which === 'production' && v.dateStr > other) || (which === 'expiry' && v.dateStr < other))) {
+                cont.style.borderColor = '#dc2626';
+                showNotification(which === 'production' ? 'تاريخ الإنتاج لازم يكون قبل تاريخ الانتهاء.' : 'تاريخ الانتهاء لازم يكون بعد تاريخ الإنتاج.');
+                return 'order';
+            }
+            cont.style.borderColor = '';
+            if (prog[field] === v.dateStr) return 'same';
+            prog[field] = v.dateStr;
             saveDocSession();
-            renderDocAll(); // بيحافظ على السكرول (renderDocAll) وعلى حالة فتح القسم (docOpenExpiry)
+            scheduleDocDateRender();
+            return 'saved';
+        }
+        // إعادة الرسم بعد الحفظ بتتأخر 250ms عشان لو المستخدم داس على زرار (استلام مثلاً)
+        // بعد ما ساب خانة التاريخ، الضغطة توصل الأول ومتضيعش بإعادة بناء الكارت.
+        function scheduleDocDateRender() {
+            if (docDateRenderTimer) clearTimeout(docDateRenderTimer);
+            docDateRenderTimer = setTimeout(() => { docDateRenderTimer = null; renderDocAll(); }, 250);
+        }
+        function docDateFieldHtml(docId, m, which, ctx, label, savedValue) {
+            const p = splitDocDate(savedValue);
+            const wid = docDateWidgetId(which, docId, m, ctx);
+            const inp = (cls, ph, mn, mx, val) => `<input type="number" class="${cls}" placeholder="${ph}" min="${mn}" max="${mx}" inputmode="numeric" value="${escHtml(val)}" oninput="onDocDateWidgetInput('${docId}','${m}','${which}','${ctx}','${cls === 'date-year' ? 'year' : cls === 'date-month' ? 'month' : 'day'}',this)" onblur="onDocDateWidgetBlur('${docId}','${m}','${which}','${ctx}')">`;
+            return `<label style="flex:1; min-width:150px; font-size:0.85rem; font-weight:700; color:#334155;">${label}
+                <div class="custom-date-container" id="${wid}" style="margin-top:4px;">
+                    <div class="date-inputs-row">
+                        ${inp('date-day', 'يوم', 1, 31, p.d)}
+                        <span class="date-slash">/</span>
+                        ${inp('date-month', 'شهر', 1, 12, p.m)}
+                        <span class="date-slash">/</span>
+                        ${inp('date-year', 'سنة', 1900, 2100, p.y)}
+                    </div>
+                </div>
+            </label>`;
         }
         function toggleDocSettlement(docId, m, ctx) {
             const doc = getDocById(docId);
@@ -3470,12 +3588,8 @@
                         </div>
                         ${open ? `
                         <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
-                            <label style="flex:1; min-width:140px; font-size:0.85rem; font-weight:700; color:#334155;">تاريخ الإنتاج
-                                <input type="date" value="${escHtml(prog.productionDate || '')}" onchange="onDocDateChange('${doc.id}','${it.mNumber}','production',this.value)" style="width:100%; padding:8px; margin-top:4px; font-size:0.95rem;">
-                            </label>
-                            <label style="flex:1; min-width:140px; font-size:0.85rem; font-weight:700; color:#334155;">تاريخ الانتهاء
-                                <input type="date" value="${escHtml(prog.expiryDate || '')}" onchange="onDocDateChange('${doc.id}','${it.mNumber}','expiry',this.value)" style="width:100%; padding:8px; margin-top:4px; font-size:0.95rem;">
-                            </label>
+                            ${docDateFieldHtml(doc.id, it.mNumber, 'production', key.split('_').pop(), 'تاريخ الإنتاج', prog.productionDate || '')}
+                            ${docDateFieldHtml(doc.id, it.mNumber, 'expiry', key.split('_').pop(), 'تاريخ الانتهاء', prog.expiryDate || '')}
                         </div>
                         ${rem ? `<div style="font-size:0.85rem; color:#475569; margin-top:6px;">${rem}</div>` : ''}` : ''}
                     </div>`;
@@ -3766,7 +3880,7 @@
             if (docs.length === 0) {
                 localStorage.removeItem(DOC_SESSION_KEY);
                 docMode = 'single';
-                ['full', 'pending', 'half', 'settlement'].forEach(k => { docBrowse[k] = { vis: false, docId: null, q: '' }; });
+                ['full', 'pending', 'half', 'settlement'].forEach(k => { docBrowse[k] = { vis: false, docId: null, q: '', xq: '' }; });
                 docOpenPartial.clear();
                 docOpenExpiry.clear();
                 const searchInput = document.getElementById('docSearchInput');
@@ -4027,7 +4141,7 @@
         function toggleDocBrowser(kind) {
             const st = docBrowse[kind];
             st.vis = !st.vis;
-            if (st.vis) { st.q = ''; if (docs.length > 1) st.docId = null; }
+            if (st.vis) { st.q = ''; st.xq = ''; if (docs.length > 1) st.docId = null; }
             const c = document.getElementById(DOC_BROWSERS[kind].cid);
             if (c) c.dataset.view = '';
             renderDocBrowser(kind);
@@ -4041,6 +4155,7 @@
         function openDocBrowserDoc(kind, docId) {
             docBrowse[kind].docId = docId;
             docBrowse[kind].q = '';
+            docBrowse[kind].xq = '';
             renderDocBrowser(kind);
             scrollToDocContainer(kind);
         }
@@ -4070,6 +4185,47 @@
             renderDocBrowserItems(kind);
         }
 
+        // --- بحث بالاسم في كل الأذونات (قائمة "كل الأصناف" في وضع عدة أذونات بس) ---
+        // مربع فوق كروت الأذونات، والنتايج فوق الكروت من غير ما تغيّر الإذن المفتوح (مفيش إذن
+        // مفتوح أصلاً في الشاشة دي). الكتابة هنا مبتعملش إعادة رسم للقايمة كلها، عشان التركيز ميتفقدش.
+        function getDocCrossMatches(q) {
+            const norm = normalizeNameSearch(q || '');
+            if (norm.length < 2) return null; // أقل من حرفين: مفيش بحث
+            const tokens = norm.split(' ').filter(Boolean);
+            if (tokens.length === 0) return null;
+            const out = [];
+            docs.forEach(d => {
+                d.items.forEach(it => {
+                    const hay = normalizeNameSearch(it.itemName || '');
+                    if (tokens.every(t => hay.includes(t))) out.push({ doc: d, it });
+                });
+            });
+            out.sort((a, b) => {
+                const ao = isItemOpen(a.doc, a.it) ? 0 : 1, bo = isItemOpen(b.doc, b.it) ? 0 : 1;
+                if (ao !== bo) return ao - bo;
+                const dn = String(a.doc.docNo || '').localeCompare(String(b.doc.docNo || ''), 'ar', { numeric: true });
+                if (dn !== 0) return dn;
+                return parseInt(a.it.mNumber, 10) - parseInt(b.it.mNumber, 10);
+            });
+            return out;
+        }
+        function renderDocCrossResults() {
+            const box = document.getElementById('docCrossResults');
+            if (!box) return;
+            const matches = getDocCrossMatches(docBrowse.full.xq);
+            if (matches === null) { box.innerHTML = ''; return; }
+            let html = `<div style="font-size:0.95rem; font-weight:800; color:var(--dark-header); margin:10px 0 8px;">🔍 نتائج البحث في كل الأذون (${matches.length})</div>`;
+            if (matches.length === 0) html += `<div class="alert-banner red">مفيش صنف بالاسم ده في أي إذن.</div>`;
+            matches.forEach(({ doc, it }) => { html += renderDocCompactCard(doc, it, 'f', { showDoc: true }); });
+            box.innerHTML = html;
+        }
+        function onDocCrossSearch() {
+            const input = document.getElementById('docCrossSearch');
+            docBrowse.full.xq = input ? input.value : '';
+            renderDocCrossResults();
+            toggleClearBtn('docCrossSearch', 'docCrossClear');
+        }
+
         function toggleDocPartialBox(key) {
             if (docOpenPartial.has(key)) docOpenPartial.delete(key); else docOpenPartial.add(key);
             renderDocAll();
@@ -4078,7 +4234,7 @@
             }
         }
 
-        function renderDocCompactCard(doc, it, ctx) {
+        function renderDocCompactCard(doc, it, ctx, opts) {
             const m = it.mNumber;
             const key = doc.id + '_' + m + '_' + ctx;
             const prog = getProgress(doc, m);
@@ -4098,6 +4254,7 @@
                             <div style="font-size:0.95rem; font-weight:700; color:var(--dark-header);">${m}. ${escHtml(it.itemName) || '(اسم غير متوفر)'}</div>
                             <div style="font-size:0.8rem; color:#64748b; margin-top:4px; direction:ltr; text-align:right;">الباركود: ${escHtml(it.barcode) || 'غير محدد'}</div>
                             <div style="font-size:0.8rem; color:#64748b; margin-top:2px;">الكمية الفعلية: ${qtyText}</div>
+                            ${opts && opts.showDoc ? `<div style="font-size:0.85rem; margin-top:4px;"><span style="font-weight:800; color:#0369a1;">📄 إذن رقم: ${escHtml(doc.docNo || 'غير محدد')}</span> <span style="color:#475569;">— المطلوب: ${qtyText} | المستلم: ${getItemReceived(doc, it)} | المتبقي: ${(() => { const a = parseFloat(it.actualQty); return isNaN(a) ? '-' : Math.max(0, a - getItemReceived(doc, it)); })()}</span></div>` : ''}
                             ${hist ? `<div style="font-size:0.8rem; color:#0369a1; margin-top:2px;">المسجل: <b>${hist}</b></div>` : ''}
                         </div>
                         <div style="flex-shrink:0; font-size:0.8rem; font-weight:700; padding:6px 10px; border-radius:20px; white-space:nowrap; color:${badge.color}; background-color:${badge.bg};">${badge.text}</div>
@@ -4193,7 +4350,15 @@
             container.dataset.view = viewKey;
 
             if (!st.docId) {
-                let html = `<div class="steps-box" style="margin-top:0; margin-bottom:12px;"><h4>${cfg.pick}</h4></div>`;
+                let html = '';
+                if (kind === 'full' && docs.length > 1) {
+                    html += `<div class="search-with-clear" style="margin-bottom:4px;">
+                        <input type="text" id="docCrossSearch" placeholder="🔍 بحث بالاسم في كل الأذون..." value="${escHtml(st.xq || '')}" oninput="onDocCrossSearch()">
+                        <button type="button" id="docCrossClear" class="search-clear-btn" onclick="clearSearchInput('docCrossSearch','docCrossClear', () => onDocCrossSearch())">✕</button>
+                    </div>
+                    <div id="docCrossResults"></div>`;
+                }
+                html += `<div class="steps-box" style="margin-top:0; margin-bottom:12px;"><h4>${cfg.pick}</h4></div>`;
                 docs.forEach(d => {
                     const total = d.items.length;
                     const done = getDocDoneCount(d);
@@ -4229,6 +4394,7 @@
                         </button>`;
                 });
                 container.innerHTML = html;
+                if (kind === 'full' && docs.length > 1) { toggleClearBtn('docCrossSearch', 'docCrossClear'); renderDocCrossResults(); }
             } else {
                 const doc = getDocById(st.docId);
                 // شريط ثابت فوق (تحت الهيدر مباشرة) فيه زرار الرجوع ورقم الإذن ومربع البحث، يفضل ظاهر وإنت بتنزل
