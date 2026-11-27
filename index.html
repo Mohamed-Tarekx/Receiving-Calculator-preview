@@ -3105,7 +3105,7 @@
         function buildVacuumMessage() {
             const firstLines = [];   // أصناف اللحم الـ14 (hasAzn)
             const otherLines = [];   // باقي الأصناف الموزونة (السقط)
-            const carcassLines = []; // الكركس (مقدم / فخد) — لوحده تحت السقط وفوق العدد
+            const carcassLines = []; // الكركس (مقدم / فخد) — لوحده بعد السقط
             const countLines = [];   // أصناف العدد فقط
             let total14Net = 0;
             let has14 = false;
@@ -3157,18 +3157,29 @@
 
             const lines = [];
             lines.push('وارد السلخانة فرع ');
-            lines.push.apply(lines, firstLines);
-            // سطر الإجمالي بيظهر بس لو فيه صنف واحد على الأقل من الـ14 مدخول
-            if (has14) {
-                lines.push('__________________');
-                lines.push('     ( إجمالي / ' + formatVacuumMsgNumber(total14Net) + ' )');
+            // بقري: الـ14 صنف بس، والعنوان بيظهر بس لو فيه صنف واحد على الأقل منهم مدخول
+            if (firstLines.length > 0) {
+                lines.push('بقري:');
+                lines.push.apply(lines, firstLines);
+                // سطر الإجمالي بيظهر بس لو فيه صنف واحد على الأقل من الـ14 مدخول
+                if (has14) {
+                    lines.push('__________________');
+                    lines.push('     ( إجمالي / ' + formatVacuumMsgNumber(total14Net) + ' )');
+                }
             }
-            lines.push.apply(lines, otherLines);
+            // السقط: باقي الأصناف الموزونة (السقط) وبعدها أصناف العدد — العنوان بيظهر بس لو فيه حاجة منهم مدخولة
+            const hasSaqt = otherLines.length > 0 || countLines.length > 0;
+            if (hasSaqt) {
+                lines.push('السقط:');
+                lines.push.apply(lines, otherLines);
+                lines.push.apply(lines, countLines);
+            }
+            // الكركس: بعد السقط (ولو مفيش سقط بييجي بعد إجمالي البقري على طول)، بفاصل قبله وفاصل بعده
             if (carcassLines.length > 0) {
+                lines.push('--------------------------');
                 lines.push('الكركس:');
                 lines.push.apply(lines, carcassLines);
             }
-            lines.push.apply(lines, countLines);
             lines.push('--------------------------');
             lines.push('سبات');
             lines.push('وارد:');
